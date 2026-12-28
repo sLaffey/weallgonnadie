@@ -1,0 +1,23 @@
+{
+    "schemaVersion": 1,
+    "id": "weallgonnadie-dev",
+    "version": "1.0.0",
+    "name": "WeAllGonnaDie Dev Bots",
+    "description": "Development-only fake player helper for interactive WeAllGonnaDie testing.",
+    "authors": [
+        "sLaffey"
+    ],
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "dev.laffey.weallgonnadie.dev.WeAllGonnaDieDev"
+        ]
+    },
+    "depends": {
+        "weallgonnadie": "*",
+        "fabricloader": ">=0.20.1",
+        "minecraft": ">=26.4",
+        "java": ">=25",
+        "fabric-api": "*"
+    }
+}

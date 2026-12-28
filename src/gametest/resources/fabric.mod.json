@@ -1,0 +1,23 @@
+{
+    "schemaVersion": 1,
+    "id": "weallgonnadie-gametest",
+    "version": "1.0.0",
+    "name": "WeAllGonnaDie Game Tests",
+    "description": "Headless Fabric game tests for the WeAllGonnaDie mod.",
+    "authors": [
+        "sLaffey"
+    ],
+    "environment": "*",
+    "entrypoints": {
+        "fabric-gametest": [
+            "dev.laffey.weallgonnadie.gametest.WeAllGonnaDieGameTests"
+        ]
+    },
+    "depends": {
+        "weallgonnadie": "*",
+        "fabricloader": ">=0.20.1",
+        "minecraft": ">=26.4",
+        "java": ">=25",
+        "fabric-api": "*"
+    }
+}
