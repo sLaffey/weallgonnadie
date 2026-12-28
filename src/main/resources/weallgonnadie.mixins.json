@@ -3,9 +3,11 @@
     "package": "dev.laffey.weallgonnadie.mixin",
     "compatibilityLevel": "JAVA_25",
     "mixins": [
+        "CombatTrackerMixin",
         "LivingEntityMixin",
         "PlayerListMixin",
-        "ServerPlayerGameModeMixin"
+        "ServerPlayerGameModeMixin",
+        "ServerPlayerMixin"
     ],
     "injectors": {
         "defaultRequire": 1

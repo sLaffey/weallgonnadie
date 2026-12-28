@@ -31,7 +31,9 @@ WeAllGonnaDie/
 │   │   │   └── mixin/
 │   │   │       ├── LivingEntityMixin.java
 │   │   │       ├── PlayerListMixin.java
-│   │   │       └── ServerPlayerGameModeMixin.java
+│   │   │       ├── ServerPlayerGameModeMixin.java
+│   │   │       ├── ServerPlayerMixin.java
+│   │   │       └── CombatTrackerMixin.java
 │   │   └── resources/
 │   │       ├── fabric.mod.json
 │   │       └── weallgonnadie.mixins.json
@@ -78,14 +80,15 @@ WeAllGonnaDie/
 5. **并发共享值变更**：若某玩家在监听帧执行期间其他玩家修改了 `sharedHealth`（`poolVersion` 发生变化），该玩家最外层帧退出时会同时校准自身生命值。
 6. **嵌套致命归零**：若净变化量使 `sharedHealth <= 0`，清空共享生命值并调用 `killAllParticipating(..., includeVictim = true)` 对全体参与玩家执行联动致死。
 
-### 死亡联动
+### 死亡联动与定制死亡消息
 
-无论处于哪种模式，当一名参与玩家触发 `ServerLivingEntityEvents.AFTER_DEATH` 且不处于 `propagating` 状态时：
+无论处于哪种模式，当一名参与玩家触发死亡流程且不处于 `propagating` 状态时：
 
-1. 将 `sharedHealth` 清空。
-2. 在 `propagating = true` 保护下遍历在线玩家列表快照，对所有其他存活的参与玩家调用 `other.kill(other.level())`。
-3. `LivingEntity.kill` 内部使用带 `BYPASSES_INVULNERABILITY` 标签的 `genericKill` 伤害源，因此天然绕过不死图腾、伤害吸收值与护甲减伤。
-4. 若实际联动死亡了至少一名其他玩家，且 `broadcastMessages` 为 `true`，向全服广播提示消息。
+1. 在 `ServerPlayer.die` 入口处（`beforePlayerDie`）提前捕获触发者的原版死亡消息组件（保留触发玩家名称、具体死因与客户端多语言翻译键），暂存于 `PENDING_DEATH_CAUSES`；在 `die` 返回时清理该记录，避免死亡被取消时残留。
+2. 触发 `ServerLivingEntityEvents.AFTER_DEATH` 后，清空 `sharedHealth`，并在 `propagating = true` 保护下记录 `activeLinkedDeathTrigger`、`activeLinkedDeathCause` 与当前模式 `activeLinkedDeathMode`。
+3. 遍历在线玩家列表快照，对所有其他存活的参与玩家调用 `other.kill(other.level())`。`LivingEntity.kill` 内部使用带 `BYPASSES_INVULNERABILITY` 标签的 `genericKill` 伤害源，因此天然绕过不死图腾、伤害吸收值与护甲减伤。
+4. 联动致死期间，被联动玩家的 `CombatTracker.getDeathMessage` 被替换为包含当前模式说明、触发玩家与原版死因组件的定制消息（触发者自身仍保留原版死因消息）。
+5. 联动死亡结束后清理上述上下文状态；若实际波及至少一名其他玩家且 `broadcastMessages` 为 `true`，向全服广播包含起因组件的提示消息。
 
 ### 生命周期同步
 
@@ -113,3 +116,5 @@ WeAllGonnaDie/
 | `LivingEntityMixin` | `hurtServer`、`heal`、`healNaturally` | `HEAD`、`RETURN` | 在目标为 `ServerPlayer` 时成对调用 `beginHealthWatch` / `endHealthWatch`（Minecraft `26.4` 中食物自然回血直接调用 `healNaturally`，不经过 `heal`） |
 | `PlayerListMixin` | `placeNewPlayer`、`remove` | `TAIL` | 调用 `onPlayerJoin` / `onPlayerLeave` |
 | `ServerPlayerGameModeMixin` | `changeGameModeForPlayer` | `HEAD`、`RETURN` | 通过 `ThreadLocal` 栈保存原模式，在返回值表示模式已变更时调用 `onGameModeChanged` |
+| `ServerPlayerMixin` | `die` | `HEAD`、`RETURN` | 在死亡入口捕获原版死因消息，并在返回时清理暂存记录 |
+| `CombatTrackerMixin` | `getDeathMessage` | `HEAD`（可取消） | 在联动死亡传播期间，将其他参与玩家的死亡消息替换为包含触发者与起因的定制消息 |

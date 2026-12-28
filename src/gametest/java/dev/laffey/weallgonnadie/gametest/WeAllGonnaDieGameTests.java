@@ -4,13 +4,17 @@ import com.mojang.authlib.GameProfile;
 import dev.laffey.weallgonnadie.LinkMode;
 import dev.laffey.weallgonnadie.WeAllGonnaDieConfig;
 import dev.laffey.weallgonnadie.WeAllGonnaDieManager;
+import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
@@ -22,17 +26,23 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.gamerules.GameRules;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -40,6 +50,7 @@ import java.util.UUID;
  * shared health synchronization, totem handling, respawn flows, and commands.
  */
 public class WeAllGonnaDieGameTests {
+    private static final Logger LOGGER = LoggerFactory.getLogger(WeAllGonnaDieGameTests.class);
     private static final float EPSILON = 1e-3F;
 
     private static Path configPath() {
@@ -819,22 +830,177 @@ public class WeAllGonnaDieGameTests {
     }
 
     // ------------------------------------------------------------------
+    // 22-24. Custom linked death messages
+    // ------------------------------------------------------------------
+
+    @GameTest(maxTicks = 20)
+    public void deathLinkCustomDeathMessageIncludesTriggerAndFallCause(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        WeAllGonnaDieConfig.Data previous = WeAllGonnaDieConfig.snapshot();
+        List<ServerPlayer> spawned = new ArrayList<>();
+        Map<UUID, Component> deathMessages = new HashMap<>();
+        try {
+            configureMode(true, LinkMode.DEATH_LINK);
+            ServerPlayer a = spawnPlayer(helper, spawned, "DLC_A", GameType.SURVIVAL, deathMessages);
+            ServerPlayer b = spawnPlayer(helper, spawned, "DLC_B", GameType.SURVIVAL, deathMessages);
+
+            makeVulnerable(a, b);
+            a.hurtServer(level, level.damageSources().fall(), 100.0F);
+
+            assertDead(helper, a, "触发者 A 应已死亡");
+            assertDead(helper, b, "队友 B 应被连坐死亡");
+
+            Component msgA = deathMessages.get(a.getUUID());
+            Component msgB = deathMessages.get(b.getUUID());
+            helper.assertTrue(msgA != null, "A 应收到死亡消息数据包");
+            helper.assertTrue(msgB != null, "B 应收到死亡消息数据包");
+
+            String textA = msgA.getString();
+            String textB = msgB.getString();
+            LOGGER.info("[CustomDeathMessage][fall] A={} | B={}", textA, textB);
+
+            helper.assertTrue(textB.contains("DLC_B"), "B 死亡消息应包含自身名称 DLC_B: " + textB);
+            helper.assertTrue(textB.contains("一同死亡（起因："), "B 死亡消息应包含连坐死亡模板: " + textB);
+            helper.assertTrue(textB.contains("DLC_A"), "B 死亡消息应包含触发者名称 DLC_A: " + textB);
+            helper.assertTrue(textB.toLowerCase().contains("hit the ground too hard"),
+                    "B 死亡消息应包含摔落死因 hit the ground too hard: " + textB);
+            helper.assertFalse(textA.contains("一同死亡（起因："), "触发者 A 死亡消息不应包含连坐模板: " + textA);
+        } finally {
+            cleanup(server, spawned, previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(maxTicks = 20)
+    public void deathLinkCustomDeathMessageIncludesMobKiller(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        WeAllGonnaDieConfig.Data previous = WeAllGonnaDieConfig.snapshot();
+        List<ServerPlayer> spawned = new ArrayList<>();
+        Map<UUID, Component> deathMessages = new HashMap<>();
+        Zombie zombie = new Zombie(level);
+        try {
+            configureMode(true, LinkMode.DEATH_LINK);
+            ServerPlayer a = spawnPlayer(helper, spawned, "DLM_A", GameType.SURVIVAL, deathMessages);
+            ServerPlayer b = spawnPlayer(helper, spawned, "DLM_B", GameType.SURVIVAL, deathMessages);
+
+            zombie.setPos(a.getX(), a.getY(), a.getZ());
+            level.addFreshEntity(zombie);
+
+            makeVulnerable(a, b);
+            a.hurtServer(level, level.damageSources().mobAttack(zombie), 100.0F);
+
+            assertDead(helper, a, "触发者 A 应已死亡");
+            assertDead(helper, b, "队友 B 应被连坐死亡");
+
+            Component msgA = deathMessages.get(a.getUUID());
+            Component msgB = deathMessages.get(b.getUUID());
+            helper.assertTrue(msgA != null, "A 应收到死亡消息数据包");
+            helper.assertTrue(msgB != null, "B 应收到死亡消息数据包");
+
+            String textA = msgA.getString();
+            String textB = msgB.getString();
+            LOGGER.info("[CustomDeathMessage][mob] A={} | B={}", textA, textB);
+
+            helper.assertTrue(textB.contains("DLM_B"), "B 死亡消息应包含自身名称 DLM_B: " + textB);
+            helper.assertTrue(textB.contains("一同死亡（起因："), "B 死亡消息应包含连坐死亡模板: " + textB);
+            helper.assertTrue(textB.contains("DLM_A"), "B 死亡消息应包含触发者名称 DLM_A: " + textB);
+            helper.assertTrue(textB.contains("Zombie"), "B 死亡消息应包含击杀生物 Zombie: " + textB);
+            helper.assertFalse(textA.contains("一同死亡（起因："), "触发者 A 死亡消息不应包含连坐模板: " + textA);
+        } finally {
+            zombie.discard();
+            cleanup(server, spawned, previous);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(maxTicks = 20)
+    public void sharedHealthCustomDeathMessageIncludesModeTriggerAndLavaCause(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        WeAllGonnaDieConfig.Data previous = WeAllGonnaDieConfig.snapshot();
+        List<ServerPlayer> spawned = new ArrayList<>();
+        Map<UUID, Component> deathMessages = new HashMap<>();
+        try {
+            configureMode(true, LinkMode.SHARED_HEALTH);
+            ServerPlayer a = spawnPlayer(helper, spawned, "SHC_A", GameType.SURVIVAL, deathMessages);
+            ServerPlayer b = spawnPlayer(helper, spawned, "SHC_B", GameType.SURVIVAL, deathMessages);
+
+            makeVulnerable(a, b);
+            a.hurtServer(level, level.damageSources().lava(), 100.0F);
+
+            assertDead(helper, a, "触发者 A 应已死亡");
+            assertDead(helper, b, "队友 B 应因共享血条归零而死亡");
+
+            Component msgA = deathMessages.get(a.getUUID());
+            Component msgB = deathMessages.get(b.getUUID());
+            helper.assertTrue(msgA != null, "A 应收到死亡消息数据包");
+            helper.assertTrue(msgB != null, "B 应收到死亡消息数据包");
+
+            String textA = msgA.getString();
+            String textB = msgB.getString();
+            LOGGER.info("[CustomDeathMessage][lava] A={} | B={}", textA, textB);
+
+            helper.assertTrue(textB.contains("SHC_B"), "B 死亡消息应包含自身名称 SHC_B: " + textB);
+            helper.assertTrue(textB.contains("因共享血条归零而死亡（起因："), "B 死亡消息应包含共享血条归零模板: " + textB);
+            helper.assertTrue(textB.contains("SHC_A"), "B 死亡消息应包含触发者名称 SHC_A: " + textB);
+            helper.assertTrue(textB.toLowerCase().contains("lava"), "B 死亡消息应包含熔岩死因 lava: " + textB);
+            helper.assertFalse(textA.contains("因共享血条归零而死亡（起因："), "触发者 A 死亡消息不应包含共享血条模板: " + textA);
+        } finally {
+            cleanup(server, spawned, previous);
+        }
+        helper.succeed();
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
     private static ServerPlayer spawnPlayer(
             GameTestHelper helper, List<ServerPlayer> spawned, String name, GameType mode) {
+        return spawnPlayer(helper, spawned, name, mode, null);
+    }
+
+    private static ServerPlayer spawnPlayer(
+            GameTestHelper helper,
+            List<ServerPlayer> spawned,
+            String name,
+            GameType mode,
+            @Nullable Map<UUID, Component> deathMessages) {
         ServerLevel level = helper.getLevel();
         MinecraftServer server = level.getServer();
+        UUID playerId = UUID.randomUUID();
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(
-                new GameProfile(UUID.randomUUID(), name), false);
+                new GameProfile(playerId, name), false);
         ServerPlayer player = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
-        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        Connection connection = deathMessages != null
+                ? new CapturingConnection(PacketFlow.SERVERBOUND, playerId, deathMessages)
+                : new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         server.getPlayerList().placeNewPlayer(connection, player, cookie);
         player.gameMode.changeGameModeForPlayer(mode);
         spawned.add(player);
         return player;
+    }
+
+    private static final class CapturingConnection extends Connection {
+        private final UUID playerId;
+        private final Map<UUID, Component> deathMessages;
+
+        CapturingConnection(PacketFlow receiving, UUID playerId, Map<UUID, Component> deathMessages) {
+            super(receiving);
+            this.playerId = playerId;
+            this.deathMessages = deathMessages;
+        }
+
+        @Override
+        public void send(Packet<?> packet, @Nullable ChannelFutureListener listener, boolean flush) {
+            if (packet instanceof ClientboundPlayerCombatKillPacket killPacket) {
+                this.deathMessages.put(this.playerId, killPacket.message());
+            }
+            super.send(packet, listener, flush);
+        }
     }
 
     private static void makeVulnerable(ServerPlayer... players) {
