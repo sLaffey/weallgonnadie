@@ -91,3 +91,9 @@
 ## 许可证
 
 本项目基于 [MIT License](LICENSE) 开源。
+
+## AI 使用声明
+
+本项目的代码编写、测试与文档整理过程中使用了 AI 辅助工具。参与协助的模型包括：
+
+- Gemini Neon / Helium
