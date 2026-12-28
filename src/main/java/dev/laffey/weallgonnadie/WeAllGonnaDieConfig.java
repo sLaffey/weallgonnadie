@@ -78,11 +78,10 @@ public final class WeAllGonnaDieConfig {
 
     /** Rejects values whose JSON type or enum value does not match the schema. */
     private static boolean hasValidFieldTypes(JsonObject object) {
-        for (String field : new String[]{"enabled", "broadcastMessages"}) {
-            JsonElement element = object.get(field);
-            if (element != null && !(element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean())) {
-                return false;
-            }
+        JsonElement enabledElement = object.get("enabled");
+        if (enabledElement != null
+                && !(enabledElement.isJsonPrimitive() && enabledElement.getAsJsonPrimitive().isBoolean())) {
+            return false;
         }
         JsonElement modeElement = object.get("mode");
         if (modeElement != null) {
@@ -156,10 +155,6 @@ public final class WeAllGonnaDieConfig {
         return parsed != null ? parsed : LinkMode.DEATH_LINK;
     }
 
-    public static boolean isBroadcastMessages() {
-        return data.broadcastMessages;
-    }
-
     public static synchronized void update(Consumer<Data> mutator) {
         Data next = copy(data);
         mutator.accept(next);
@@ -183,19 +178,16 @@ public final class WeAllGonnaDieConfig {
         Data copy = new Data();
         copy.enabled = source.enabled;
         copy.mode = source.mode;
-        copy.broadcastMessages = source.broadcastMessages;
         return copy;
     }
 
     private static boolean sameValues(Data left, Data right) {
         return left.enabled == right.enabled
-                && Objects.equals(left.mode, right.mode)
-                && left.broadcastMessages == right.broadcastMessages;
+                && Objects.equals(left.mode, right.mode);
     }
 
     public static final class Data {
         public boolean enabled = true;
         public String mode = LinkMode.DEATH_LINK.id();
-        public boolean broadcastMessages = true;
     }
 }

@@ -25,11 +25,11 @@
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 默认配置 | 默认启用且模式为 `death_link`，消息广播默认开启 |
+| 默认配置 | 默认启用且模式为 `death_link` |
 | 连坐死亡模式 | 生存玩家联动死亡、包含冒险模式、豁免创造与旁观模式、无视队友不死图腾且不消耗图腾、受害者自身触发不死图腾时不联动死亡、非致命伤害与生命恢复互不影响 |
 | 共享血条模式 | 伤害同步且无递归、药水治疗与食物自然恢复同步、忽略伤害吸收值、受害者触发不死图腾时全员同步至 `1.0` 且存活、致命伤害无视队友不死图腾、豁免创造与旁观模式、新加入玩家同步、切回参与模式同步、全体死亡后分批重生同步、不同最大生命上限裁切安全 |
 | 模式切换与禁用 | 从连坐死亡切换至共享血条时按最低生命值统一、关闭模组后两种模式均不干涉 |
-| 定制死亡消息 | 连坐死亡模式下摔落死因与生物击杀死因均包含触发玩家与具体死因，且触发者自身保持原版消息；共享血条模式下熔岩死因显示共享血条归零说明、触发玩家与具体死因 |
+| 定制死亡消息 | 两种模式下（摔落、生物击杀、熔岩死因）被联动玩家收到的死亡消息均匹配 `<玩家> 因 <触发者死亡消息> 而死亡`，且触发者自身保持原版消息 |
 | 配置与命令 | 合法配置重载、损坏配置文件备份为 `.broken` 并保留内存快照、`/weallgonnadie` 各子命令端到端验证 |
 
 ## 专用服务器冒烟验证
@@ -42,8 +42,8 @@ bash scripts/verify-server.sh
 
 验证流程分为两轮：
 
-1. **第一轮（全新世界与默认配置）**：清理 `run/world`、`run/config/weallgonnadie.json` 及 `.broken` 备份后启动专用服务器，确认日志输出 `WeAllGonnaDie initialized` 且无 Mixin 或异常报错；执行 `weallgonnadie status` 验证默认 `death_link` 状态；依次切换模式为 `shared_health`、关闭 `broadcastMessages` 并再次查询状态后正常停服。
-2. **第二轮（配置持久化验证）**：保留世界与配置重启服务器，确认启动日志正常且无异常；执行 `weallgonnadie status` 验证重启后仍保持 `mode=shared_health` 与 `broadcastMessages=false`；随后正常停服并确认无残留服务器进程。
+1. **第一轮（全新世界与默认配置）**：清理 `run/world`、`run/config/weallgonnadie.json` 及 `.broken` 备份后启动专用服务器，确认日志输出 `WeAllGonnaDie initialized` 且无 Mixin 或异常报错；执行 `weallgonnadie status` 验证默认 `enabled=true` 与 `death_link` 状态；依次切换模式为 `shared_health`、关闭 `enabled` 并再次查询状态后正常停服。
+2. **第二轮（配置持久化验证）**：保留世界与配置重启服务器，确认启动日志正常且无异常；执行 `weallgonnadie status` 验证重启后仍保持 `enabled=false` 与 `mode=shared_health`；随后正常停服并确认无残留服务器进程。
 
 全部通过时脚本输出 `verify-server: PASS` 并以退出码 `0` 结束。
 

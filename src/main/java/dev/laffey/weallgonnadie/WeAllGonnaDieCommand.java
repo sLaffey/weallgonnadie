@@ -56,10 +56,7 @@ public final class WeAllGonnaDieCommand {
                 .then(Commands.literal("set")
                         .then(Commands.literal("enabled")
                                 .then(Commands.argument("value", BooleanArgument.bool())
-                                        .executes(WeAllGonnaDieCommand::setEnabled)))
-                        .then(Commands.literal("broadcastMessages")
-                                .then(Commands.argument("value", BooleanArgument.bool())
-                                        .executes(WeAllGonnaDieCommand::setBroadcastMessages))))
+                                        .executes(WeAllGonnaDieCommand::setEnabled))))
                 .then(Commands.literal("reload")
                         .executes(WeAllGonnaDieCommand::reload)));
     }
@@ -69,8 +66,8 @@ public final class WeAllGonnaDieCommand {
         LinkMode mode = WeAllGonnaDieConfig.getMode();
         StringBuilder message = new StringBuilder();
         message.append(String.format(Locale.ROOT,
-                "weallgonnadie 状态: enabled=%s | mode=%s (%s) | broadcastMessages=%s",
-                config.enabled, mode.displayName(), mode.id(), config.broadcastMessages));
+                "weallgonnadie 状态: enabled=%s | mode=%s (%s)",
+                config.enabled, mode.displayName(), mode.id()));
         Float pool = WeAllGonnaDieManager.getSharedHealth();
         if (config.enabled && mode == LinkMode.SHARED_HEALTH && pool != null) {
             message.append(String.format(Locale.ROOT, " | sharedHealth=%.2f", pool));
@@ -102,14 +99,6 @@ public final class WeAllGonnaDieCommand {
         WeAllGonnaDieManager.onConfigChanged(context.getSource().getServer());
         context.getSource().sendSuccess(() -> Component.literal(
                 "weallgonnadie.enabled 已设置为 " + value), true);
-        return 1;
-    }
-
-    private static int setBroadcastMessages(CommandContext<CommandSourceStack> context) {
-        boolean value = BooleanArgument.getBool(context, "value");
-        WeAllGonnaDieConfig.update(config -> config.broadcastMessages = value);
-        context.getSource().sendSuccess(() -> Component.literal(
-                "weallgonnadie.broadcastMessages 已设置为 " + value), true);
         return 1;
     }
 

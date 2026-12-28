@@ -74,7 +74,6 @@ public class WeAllGonnaDieGameTests {
             WeAllGonnaDieConfig.Data fresh = new WeAllGonnaDieConfig.Data();
             helper.assertTrue(fresh.enabled, "默认 enabled 应为 true");
             helper.assertTrue(LinkMode.DEATH_LINK.id().equals(fresh.mode), "默认 mode 应为 death_link");
-            helper.assertTrue(fresh.broadcastMessages, "默认 broadcastMessages 应为 true");
 
             Files.deleteIfExists(path);
             boolean loaded = WeAllGonnaDieConfig.reload();
@@ -82,8 +81,6 @@ public class WeAllGonnaDieGameTests {
             helper.assertTrue(WeAllGonnaDieConfig.isEnabled(), "重载默认配置后 enabled 应为 true");
             helper.assertTrue(WeAllGonnaDieConfig.getMode() == LinkMode.DEATH_LINK,
                     "重载默认配置后 mode 应为 DEATH_LINK");
-            helper.assertTrue(WeAllGonnaDieConfig.isBroadcastMessages(),
-                    "重载默认配置后 broadcastMessages 应为 true");
             helper.assertTrue(Files.isRegularFile(path), "缺失配置文件时应生成默认配置文件");
         } catch (IOException e) {
             throw new AssertionError("IO error during defaultConfigIsDeathLinkAndEnabled", e);
@@ -703,7 +700,7 @@ public class WeAllGonnaDieGameTests {
         try {
             Files.createDirectories(path.getParent());
             Files.writeString(path,
-                    "{\"enabled\":false,\"mode\":\"shared_health\",\"broadcastMessages\":false}",
+                    "{\"enabled\":false,\"mode\":\"shared_health\"}",
                     StandardCharsets.UTF_8);
 
             boolean validReload = WeAllGonnaDieConfig.reload();
@@ -711,8 +708,6 @@ public class WeAllGonnaDieGameTests {
             helper.assertFalse(WeAllGonnaDieConfig.isEnabled(), "重载后 enabled 应为 false");
             helper.assertTrue(WeAllGonnaDieConfig.getMode() == LinkMode.SHARED_HEALTH,
                     "重载后 mode 应为 SHARED_HEALTH");
-            helper.assertFalse(WeAllGonnaDieConfig.isBroadcastMessages(),
-                    "重载后 broadcastMessages 应为 false");
 
             // Invalid field type
             String badTypeJson = "{\"enabled\":\"false\"}";
@@ -727,8 +722,6 @@ public class WeAllGonnaDieGameTests {
             helper.assertFalse(WeAllGonnaDieConfig.isEnabled(), "失败重载后应保留内存当前快照 enabled=false");
             helper.assertTrue(WeAllGonnaDieConfig.getMode() == LinkMode.SHARED_HEALTH,
                     "失败重载后应保留内存当前快照 mode=SHARED_HEALTH");
-            helper.assertFalse(WeAllGonnaDieConfig.isBroadcastMessages(),
-                    "失败重载后应保留内存当前快照 broadcastMessages=false");
 
             String rewritten = Files.readString(path, StandardCharsets.UTF_8);
             helper.assertTrue(rewritten.contains("\"shared_health\""), "live 配置文件应被重写为当前有效快照");
@@ -768,7 +761,6 @@ public class WeAllGonnaDieGameTests {
         List<ServerPlayer> spawned = new ArrayList<>();
         try {
             configureMode(true, LinkMode.DEATH_LINK);
-            WeAllGonnaDieConfig.update(cfg -> cfg.broadcastMessages = true);
 
             ServerPlayer a = spawnPlayer(helper, spawned, "CMD_A", GameType.SURVIVAL);
             ServerPlayer b = spawnPlayer(helper, spawned, "CMD_B", GameType.SURVIVAL);
@@ -804,20 +796,13 @@ public class WeAllGonnaDieGameTests {
             helper.assertTrue(WeAllGonnaDieConfig.isEnabled(), "set enabled true 应生效");
             assertHealthNear(helper, WeAllGonnaDieManager.getSharedHealth(), 14.0F, "重新启用后共享血池应重建");
 
-            // set broadcastMessages false
-            server.getCommands().performPrefixedCommand(source, "weallgonnadie set broadcastMessages false");
-            helper.assertFalse(WeAllGonnaDieConfig.isBroadcastMessages(),
-                    "set broadcastMessages false 应生效");
-
             // reload from disk
             Files.writeString(path,
-                    "{\"enabled\":true,\"mode\":\"death_link\",\"broadcastMessages\":true}",
+                    "{\"enabled\":true,\"mode\":\"death_link\"}",
                     StandardCharsets.UTF_8);
             server.getCommands().performPrefixedCommand(source, "weallgonnadie reload");
             helper.assertTrue(WeAllGonnaDieConfig.getMode() == LinkMode.DEATH_LINK,
                     "reload 命令应加载磁盘上的 death_link");
-            helper.assertTrue(WeAllGonnaDieConfig.isBroadcastMessages(),
-                    "reload 命令应加载磁盘上的 broadcastMessages=true");
             helper.assertTrue(WeAllGonnaDieManager.getSharedHealth() == null,
                     "reload 切回 death_link 后共享血池应清空");
         } catch (IOException e) {
@@ -861,11 +846,15 @@ public class WeAllGonnaDieGameTests {
             LOGGER.info("[CustomDeathMessage][fall] A={} | B={}", textA, textB);
 
             helper.assertTrue(textB.contains("DLC_B"), "B 死亡消息应包含自身名称 DLC_B: " + textB);
-            helper.assertTrue(textB.contains("一同死亡（起因："), "B 死亡消息应包含连坐死亡模板: " + textB);
+            helper.assertTrue(textB.contains(" 因 "), "B 死亡消息应包含 \" 因 \": " + textB);
+            helper.assertTrue(textB.contains(" 而死亡"), "B 死亡消息应包含 \" 而死亡\": " + textB);
             helper.assertTrue(textB.contains("DLC_A"), "B 死亡消息应包含触发者名称 DLC_A: " + textB);
             helper.assertTrue(textB.toLowerCase().contains("hit the ground too hard"),
                     "B 死亡消息应包含摔落死因 hit the ground too hard: " + textB);
-            helper.assertFalse(textA.contains("一同死亡（起因："), "触发者 A 死亡消息不应包含连坐模板: " + textA);
+            helper.assertTrue(textB.equals("DLC_B 因 " + textA + " 而死亡"),
+                    "B 死亡消息应精确匹配 <玩家> 因 <触发者死亡消息> 而死亡: " + textB);
+            helper.assertFalse(textA.contains(" 因 "), "触发者 A 死亡消息不应包含联动包装 \" 因 \": " + textA);
+            helper.assertFalse(textA.contains(" 而死亡"), "触发者 A 死亡消息不应包含联动包装 \" 而死亡\": " + textA);
         } finally {
             cleanup(server, spawned, previous);
         }
@@ -904,10 +893,14 @@ public class WeAllGonnaDieGameTests {
             LOGGER.info("[CustomDeathMessage][mob] A={} | B={}", textA, textB);
 
             helper.assertTrue(textB.contains("DLM_B"), "B 死亡消息应包含自身名称 DLM_B: " + textB);
-            helper.assertTrue(textB.contains("一同死亡（起因："), "B 死亡消息应包含连坐死亡模板: " + textB);
+            helper.assertTrue(textB.contains(" 因 "), "B 死亡消息应包含 \" 因 \": " + textB);
+            helper.assertTrue(textB.contains(" 而死亡"), "B 死亡消息应包含 \" 而死亡\": " + textB);
             helper.assertTrue(textB.contains("DLM_A"), "B 死亡消息应包含触发者名称 DLM_A: " + textB);
             helper.assertTrue(textB.contains("Zombie"), "B 死亡消息应包含击杀生物 Zombie: " + textB);
-            helper.assertFalse(textA.contains("一同死亡（起因："), "触发者 A 死亡消息不应包含连坐模板: " + textA);
+            helper.assertTrue(textB.equals("DLM_B 因 " + textA + " 而死亡"),
+                    "B 死亡消息应精确匹配 <玩家> 因 <触发者死亡消息> 而死亡: " + textB);
+            helper.assertFalse(textA.contains(" 因 "), "触发者 A 死亡消息不应包含联动包装 \" 因 \": " + textA);
+            helper.assertFalse(textA.contains(" 而死亡"), "触发者 A 死亡消息不应包含联动包装 \" 而死亡\": " + textA);
         } finally {
             zombie.discard();
             cleanup(server, spawned, previous);
@@ -943,10 +936,14 @@ public class WeAllGonnaDieGameTests {
             LOGGER.info("[CustomDeathMessage][lava] A={} | B={}", textA, textB);
 
             helper.assertTrue(textB.contains("SHC_B"), "B 死亡消息应包含自身名称 SHC_B: " + textB);
-            helper.assertTrue(textB.contains("因共享血条归零而死亡（起因："), "B 死亡消息应包含共享血条归零模板: " + textB);
+            helper.assertTrue(textB.contains(" 因 "), "B 死亡消息应包含 \" 因 \": " + textB);
+            helper.assertTrue(textB.contains(" 而死亡"), "B 死亡消息应包含 \" 而死亡\": " + textB);
             helper.assertTrue(textB.contains("SHC_A"), "B 死亡消息应包含触发者名称 SHC_A: " + textB);
             helper.assertTrue(textB.toLowerCase().contains("lava"), "B 死亡消息应包含熔岩死因 lava: " + textB);
-            helper.assertFalse(textA.contains("因共享血条归零而死亡（起因："), "触发者 A 死亡消息不应包含共享血条模板: " + textA);
+            helper.assertTrue(textB.equals("SHC_B 因 " + textA + " 而死亡"),
+                    "B 死亡消息应精确匹配 <玩家> 因 <触发者死亡消息> 而死亡: " + textB);
+            helper.assertFalse(textA.contains(" 因 "), "触发者 A 死亡消息不应包含联动包装 \" 因 \": " + textA);
+            helper.assertFalse(textA.contains(" 而死亡"), "触发者 A 死亡消息不应包含联动包装 \" 而死亡\": " + textA);
         } finally {
             cleanup(server, spawned, previous);
         }

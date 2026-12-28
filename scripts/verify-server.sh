@@ -212,13 +212,13 @@ echo "verify-server: /weallgonnadie mode shared_health"
 send_command "weallgonnadie mode shared_health"
 wait_for_log 'weallgonnadie\.mode 已设置为 .*shared_health' 60 || fail "mode output missing"
 
-echo "verify-server: /weallgonnadie set broadcastMessages false"
-send_command "weallgonnadie set broadcastMessages false"
-wait_for_log 'weallgonnadie\.broadcastMessages 已设置为 false' 60 || fail "broadcastMessages output missing"
+echo "verify-server: /weallgonnadie set enabled false"
+send_command "weallgonnadie set enabled false"
+wait_for_log 'weallgonnadie\.enabled 已设置为 false' 60 || fail "enabled output missing"
 
 echo "verify-server: /weallgonnadie status (after updates)"
 send_command "weallgonnadie status"
-wait_for_log 'weallgonnadie 状态:.*mode=.*shared_health' 60 || fail "updated status output missing"
+wait_for_log 'weallgonnadie 状态:.*enabled=false.*shared_health' 60 || fail "updated status output missing"
 
 echo "verify-server: stopping server"
 stop_server
@@ -244,8 +244,8 @@ else
 fi
 check_log "default status output" 'weallgonnadie 状态:.*enabled=true.*death_link'
 check_log "mode set to shared_health" 'weallgonnadie\.mode 已设置为 .*shared_health'
-check_log "broadcastMessages set to false" 'weallgonnadie\.broadcastMessages 已设置为 false'
-check_log "updated status output" 'weallgonnadie 状态:.*mode=.*shared_health'
+check_log "enabled set to false" 'weallgonnadie\.enabled 已设置为 false'
+check_log "updated status output" 'weallgonnadie 状态:.*enabled=false.*shared_health'
 
 if [ "$STATUS" -ne 0 ]; then
     echo "verify-server: FAILED (see $LOG)" >&2
@@ -262,7 +262,7 @@ fi
 
 echo "verify-server: /weallgonnadie status (existing world)"
 send_command "weallgonnadie status"
-wait_for_log 'weallgonnadie 状态:.*mode=.*shared_health.*broadcastMessages=false' 60 || fail "second status output missing"
+wait_for_log 'weallgonnadie 状态:.*enabled=false.*shared_health' 60 || fail "second status output missing"
 
 echo "verify-server: stopping server (existing world)"
 stop_server
@@ -286,8 +286,8 @@ if tail -c +$((SECOND_ROUND_OFFSET + 1)) "$LOG" | grep -Eq 'Mixin apply.*fail|In
 else
     echo "verify-server: ok: no mixin apply failure / InjectionError / unexpected exception (second start)"
 fi
+check_log_second "persisted enabled=false" 'weallgonnadie 状态:.*enabled=false'
 check_log_second "persisted mode=shared_health" 'weallgonnadie 状态:.*mode=.*shared_health'
-check_log_second "persisted broadcastMessages=false" 'weallgonnadie 状态:.*broadcastMessages=false'
 
 LEFTOVER_PIDS="$(leftover_server_pids)"
 if [ -n "$LEFTOVER_PIDS" ]; then

@@ -35,7 +35,6 @@ public final class WeAllGonnaDieManager {
     private static final Map<UUID, Component> PENDING_DEATH_CAUSES = new HashMap<>();
     private static ServerPlayer activeLinkedDeathTrigger;
     private static Component activeLinkedDeathCause;
-    private static LinkMode activeLinkedDeathMode;
 
     private record WatchFrame(UUID playerId, float healthBefore, long poolVersionBefore, boolean active) {
     }
@@ -67,7 +66,6 @@ public final class WeAllGonnaDieManager {
         PENDING_DEATH_CAUSES.clear();
         activeLinkedDeathTrigger = null;
         activeLinkedDeathCause = null;
-        activeLinkedDeathMode = null;
     }
 
     public static Float getSharedHealth() {
@@ -216,22 +214,15 @@ public final class WeAllGonnaDieManager {
         if (player == activeLinkedDeathTrigger) {
             return activeLinkedDeathCause.copy();
         }
-        return buildLinkedDeathMessage(player, activeLinkedDeathCause, activeLinkedDeathMode);
+        return buildLinkedDeathMessage(player, activeLinkedDeathCause);
     }
 
-    public static Component buildLinkedDeathMessage(ServerPlayer victim, Component causeMessage, LinkMode mode) {
-        if (mode == LinkMode.SHARED_HEALTH) {
-            return Component.empty()
-                    .append(victim.getDisplayName())
-                    .append(Component.literal(" 因共享血条归零而死亡（起因："))
-                    .append(causeMessage.copy())
-                    .append(Component.literal("）"));
-        }
+    public static Component buildLinkedDeathMessage(ServerPlayer victim, Component causeMessage) {
         return Component.empty()
                 .append(victim.getDisplayName())
-                .append(Component.literal(" 一同死亡（起因："))
+                .append(Component.literal(" 因 "))
                 .append(causeMessage.copy())
-                .append(Component.literal("）"));
+                .append(Component.literal(" 而死亡"));
     }
 
     public static void onPlayerDeath(ServerPlayer victim, DamageSource source) {
@@ -262,12 +253,9 @@ public final class WeAllGonnaDieManager {
         Component resolvedCause = causeMessage != null
                 ? causeMessage
                 : victim.damageSources().generic().getLocalizedDeathMessage(victim);
-        LinkMode mode = WeAllGonnaDieConfig.getMode();
-        int linkedCount = 0;
         propagating = true;
         activeLinkedDeathTrigger = victim;
         activeLinkedDeathCause = resolvedCause;
-        activeLinkedDeathMode = mode;
         try {
             for (ServerPlayer other : List.copyOf(server.getPlayerList().getPlayers())) {
                 if (!includeVictim && other == victim) {
@@ -275,27 +263,12 @@ public final class WeAllGonnaDieManager {
                 }
                 if (isAliveParticipant(other)) {
                     other.kill(other.level());
-                    if (other != victim) {
-                        linkedCount++;
-                    }
                 }
             }
         } finally {
             activeLinkedDeathTrigger = null;
             activeLinkedDeathCause = null;
-            activeLinkedDeathMode = null;
             propagating = false;
-        }
-
-        if (linkedCount > 0 && WeAllGonnaDieConfig.isBroadcastMessages()) {
-            Component broadcast = mode == LinkMode.SHARED_HEALTH
-                    ? Component.literal("因「")
-                            .append(resolvedCause.copy())
-                            .append(Component.literal("」，共享血条归零，其余 " + linkedCount + " 名玩家一同死亡。"))
-                    : Component.literal("因「")
-                            .append(resolvedCause.copy())
-                            .append(Component.literal("」，其余 " + linkedCount + " 名玩家一同死亡。"));
-            server.getPlayerList().broadcastSystemMessage(broadcast, false);
         }
     }
 

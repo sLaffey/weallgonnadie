@@ -61,7 +61,7 @@ WeAllGonnaDie/
 | `LinkMode` | 定义工作模式枚举：`DEATH_LINK`（`death_link`，连坐死亡）与 `SHARED_HEALTH`（`shared_health`，共享血条）。 |
 | `WeAllGonnaDieConfig` | 管理 `config/weallgonnadie.json` 的读取、类型校验、快照发布与原子写入。加载前使用 `JsonParser` 检查顶层对象与各字段类型；校验失败或解析异常时，将原文件移至 `config/weallgonnadie.json.broken`，保留内存快照并写回有效配置。写入时先落盘到 `.tmp` 临时文件，再执行原子替换（不支持原子移动时回退为常规替换）。 |
 | `WeAllGonnaDieManager` | 核心状态机。负责参与资格判断、共享生命值维护、防递归传播、死亡联动，以及玩家进出、重生、模式切换、配置变更时的状态同步。 |
-| `WeAllGonnaDieCommand` | 注册需要 `LEVEL_GAMEMASTERS`（等级 `2`）权限的 `/weallgonnadie` 命令树，包括 `status`、`mode`、`set enabled`、`set broadcastMessages`、`reload`。 |
+| `WeAllGonnaDieCommand` | 注册需要 `LEVEL_GAMEMASTERS`（等级 `2`）权限的 `/weallgonnadie` 命令树，包括 `status`、`mode`、`set enabled`、`reload`。 |
 
 ## 核心机制
 
@@ -85,10 +85,10 @@ WeAllGonnaDie/
 无论处于哪种模式，当一名参与玩家触发死亡流程且不处于 `propagating` 状态时：
 
 1. 在 `ServerPlayer.die` 入口处（`beforePlayerDie`）提前捕获触发者的原版死亡消息组件（保留触发玩家名称、具体死因与客户端多语言翻译键），暂存于 `PENDING_DEATH_CAUSES`；在 `die` 返回时清理该记录，避免死亡被取消时残留。
-2. 触发 `ServerLivingEntityEvents.AFTER_DEATH` 后，清空 `sharedHealth`，并在 `propagating = true` 保护下记录 `activeLinkedDeathTrigger`、`activeLinkedDeathCause` 与当前模式 `activeLinkedDeathMode`。
+2. 触发 `ServerLivingEntityEvents.AFTER_DEATH` 后，清空 `sharedHealth`，并在 `propagating = true` 保护下记录 `activeLinkedDeathTrigger` 与 `activeLinkedDeathCause`。
 3. 遍历在线玩家列表快照，对所有其他存活的参与玩家调用 `other.kill(other.level())`。`LivingEntity.kill` 内部使用带 `BYPASSES_INVULNERABILITY` 标签的 `genericKill` 伤害源，因此天然绕过不死图腾、伤害吸收值与护甲减伤。
-4. 联动致死期间，被联动玩家的 `CombatTracker.getDeathMessage` 被替换为包含当前模式说明、触发玩家与原版死因组件的定制消息（触发者自身仍保留原版死因消息）。
-5. 联动死亡结束后清理上述上下文状态；若实际波及至少一名其他玩家且 `broadcastMessages` 为 `true`，向全服广播包含起因组件的提示消息。
+4. 联动致死期间，被联动玩家的 `CombatTracker.getDeathMessage` 被替换为 `<玩家> 因 <触发者死亡消息> 而死亡`（触发者自身仍保留原版死因消息）。
+5. 联动死亡结束后清理上述上下文状态，不发送额外的全服汇总提示广播。
 
 ### 生命周期同步
 
